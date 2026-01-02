@@ -1,0 +1,149 @@
+import React, { useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Camera, Upload, X, Image, Loader2, Utensils } from 'lucide-react';
+import { Button } from "@/components/ui/button";
+import { base44 } from "@/api/base44Client";
+
+export default function PhotoCapture({ onPhotoSelected, onAnalyze, isAnalyzing }) {
+  const [preview, setPreview] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
+
+  const handleFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Show preview immediately
+    const reader = new FileReader();
+    reader.onload = (e) => setPreview(e.target.result);
+    reader.readAsDataURL(file);
+
+    // Upload file
+    setIsUploading(true);
+    try {
+      const { file_url } = await base44.integrations.Core.UploadFile({ file });
+      onPhotoSelected(file_url);
+    } catch (error) {
+      console.error('Upload failed:', error);
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const clearPhoto = () => {
+    setPreview(null);
+    onPhotoSelected(null);
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100"
+    >
+      <AnimatePresence mode="wait">
+        {!preview ? (
+          <motion.div
+            key="capture"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <div className="text-center mb-6">
+              <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-emerald-400 to-emerald-600 rounded-2xl mb-4">
+                <Utensils className="w-8 h-8 text-white" />
+              </div>
+              <h2 className="text-xl font-semibold text-slate-800">Snap Your Meal</h2>
+              <p className="text-sm text-slate-500 mt-1">
+                Take a photo or upload an image to analyze
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Button
+                onClick={() => cameraInputRef.current?.click()}
+                className="h-24 flex-col gap-2 bg-gradient-to-br from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 rounded-2xl"
+              >
+                <Camera className="w-6 h-6" />
+                <span className="text-sm font-medium">Take Photo</span>
+              </Button>
+              <Button
+                onClick={() => fileInputRef.current?.click()}
+                variant="outline"
+                className="h-24 flex-col gap-2 border-2 border-dashed border-slate-200 hover:border-emerald-300 hover:bg-emerald-50 rounded-2xl"
+              >
+                <Upload className="w-6 h-6 text-slate-500" />
+                <span className="text-sm font-medium text-slate-600">Upload</span>
+              </Button>
+            </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+
+            <p className="text-center text-xs text-slate-400 mt-4">
+              💡 Tip: Place a fork next to your plate for better portion estimation
+            </p>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="preview"
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+          >
+            <div className="relative">
+              <img
+                src={preview}
+                alt="Meal preview"
+                className="w-full aspect-[4/3] object-cover rounded-2xl"
+              />
+              <button
+                onClick={clearPhoto}
+                className="absolute top-3 right-3 p-2 bg-black/50 rounded-full text-white hover:bg-black/70 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              {isUploading && (
+                <div className="absolute inset-0 bg-black/50 rounded-2xl flex items-center justify-center">
+                  <Loader2 className="w-8 h-8 text-white animate-spin" />
+                </div>
+              )}
+            </div>
+
+            <Button
+              onClick={onAnalyze}
+              disabled={isUploading || isAnalyzing}
+              className="w-full mt-4 h-14 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 rounded-xl text-lg font-semibold"
+            >
+              {isAnalyzing ? (
+                <>
+                  <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                  Analyzing...
+                </>
+              ) : (
+                <>
+                  <Image className="w-5 h-5 mr-2" />
+                  Analyze Food
+                </>
+              )}
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+}

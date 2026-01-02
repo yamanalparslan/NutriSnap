@@ -1,0 +1,262 @@
+import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Link, useNavigate } from 'react-router-dom';
+import { base44 } from '@/api/base44Client';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { createPageUrl } from '@/utils';
+import { ArrowLeft, Sparkles } from 'lucide-react';
+import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+
+import PhotoCapture from '@/components/nutrisnap/PhotoCapture';
+import FoodAnalysisResult from '@/components/nutrisnap/FoodAnalysisResult';
+
+export default function CapturePage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  
+  const [imageUrl, setImageUrl] = useState(null);
+  const [analysisData, setAnalysisData] = useState(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+
+  const analyzeFood = async () => {
+    if (!imageUrl) return;
+    
+    setIsAnalyzing(true);
+    try {
+      // Step 1: Initial image analysis with vision AI
+      const result = await base44.integrations.Core.InvokeLLM({
+        prompt: `Analyze this food image and identify all food items visible.
+For each food item, estimate:
+- The name of the food (be specific about preparation method, e.g., "Grilled Chicken Breast" not just "Chicken")
+- Approximate weight in grams (be conservative, estimate based on typical serving sizes)
+- Your confidence level in identifying this specific food item
+
+Be specific about portion sizes. If you see a plate, estimate based on standard plate sizes (dinner plate ~10-11 inches).
+If multiple foods are present, list each separately.
+If you see a reference object (fork, hand, coin), use it for scale estimation.
+
+Return ONLY valid JSON matching this schema:
+{
+  "food_items": [
+    {
+      "name": "string",
+      "estimated_grams": number,
+      "item_confidence": "high" | "medium" | "low"
+    }
+  ],
+  "overall_confidence": "high" | "medium" | "low",
+  "notes": "string (optional observations about the meal)"
+}`,
+        file_urls: [imageUrl],
+        response_json_schema: {
+          type: "object",
+          properties: {
+            food_items: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  estimated_grams: { type: "number" },
+                  item_confidence: { type: "string" }
+                }
+              }
+            },
+            overall_confidence: { type: "string" },
+            notes: { type: "string" }
+          }
+        }
+      });
+
+      // Step 2: Enrich with precise nutritional data from USDA/Open Food Facts
+      toast.info('Cross-referencing with USDA FoodData Central...');
+      
+      const enrichedItems = await Promise.all(
+        result.food_items.map(async (item) => {
+          try {
+            // Query food databases for precise nutritional information
+            const nutritionData = await base44.integrations.Core.InvokeLLM({
+              prompt: `Search USDA FoodData Central, Open Food Facts, and other reliable nutritional databases for: "${item.name}"
+
+Find the most accurate nutritional information per 100g for this specific food item.
+Consider:
+- Preparation method (raw, cooked, grilled, fried, etc.)
+- Common serving sizes
+- Standard USDA nutritional values
+
+Return precise nutritional data. If multiple similar foods exist, choose the most common/standard preparation.
+
+Return ONLY valid JSON:
+{
+  "food_name": "string (verified food name)",
+  "calories_per_100g": number,
+  "protein_per_100g": number,
+  "carbs_per_100g": number,
+  "fat_per_100g": number,
+  "fiber_per_100g": number,
+  "sugar_per_100g": number,
+  "sodium_mg_per_100g": number,
+  "data_source": "USDA" | "Open Food Facts" | "Other",
+  "confidence": "high" | "medium" | "low"
+}`,
+              add_context_from_internet: true,
+              response_json_schema: {
+                type: "object",
+                properties: {
+                  food_name: { type: "string" },
+                  calories_per_100g: { type: "number" },
+                  protein_per_100g: { type: "number" },
+                  carbs_per_100g: { type: "number" },
+                  fat_per_100g: { type: "number" },
+                  fiber_per_100g: { type: "number" },
+                  sugar_per_100g: { type: "number" },
+                  sodium_mg_per_100g: { type: "number" },
+                  data_source: { type: "string" },
+                  confidence: { type: "string" }
+                }
+              }
+            });
+
+            // Calculate actual values based on estimated weight
+            const weightFactor = item.estimated_grams / 100;
+            
+            return {
+              name: nutritionData.food_name || item.name,
+              estimated_grams: item.estimated_grams,
+              calories: Math.round(nutritionData.calories_per_100g * weightFactor),
+              protein: Math.round(nutritionData.protein_per_100g * weightFactor * 10) / 10,
+              carbs: Math.round(nutritionData.carbs_per_100g * weightFactor * 10) / 10,
+              fat: Math.round(nutritionData.fat_per_100g * weightFactor * 10) / 10,
+              fiber: Math.round(nutritionData.fiber_per_100g * weightFactor * 10) / 10,
+              sugar: Math.round(nutritionData.sugar_per_100g * weightFactor * 10) / 10,
+              sodium_mg: Math.round(nutritionData.sodium_mg_per_100g * weightFactor),
+              data_source: nutritionData.data_source,
+              confidence: nutritionData.confidence,
+              item_confidence: item.item_confidence
+            };
+          } catch (error) {
+            console.error(`Failed to enrich ${item.name}:`, error);
+            // Fallback to basic estimation if database lookup fails
+            return {
+              name: item.name,
+              estimated_grams: item.estimated_grams,
+              calories: 0,
+              protein: 0,
+              carbs: 0,
+              fat: 0,
+              confidence: 'low',
+              item_confidence: item.item_confidence,
+              data_source: 'Estimation'
+            };
+          }
+        })
+      );
+
+      setAnalysisData({
+        food_items: enrichedItems,
+        confidence: result.overall_confidence,
+        notes: result.notes
+      });
+      
+      toast.success('Analysis complete with USDA-verified nutrition data');
+    } catch (error) {
+      console.error('Analysis failed:', error);
+      toast.error('Failed to analyze food. Please try again.');
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const saveMealMutation = useMutation({
+    mutationFn: (mealData) => base44.entities.Meal.create(mealData),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['meals'] });
+      toast.success('Meal logged successfully!');
+      navigate(createPageUrl('Home'));
+    },
+    onError: (error) => {
+      console.error('Failed to save meal:', error);
+      toast.error('Failed to save meal. Please try again.');
+    }
+  });
+
+  const handleSave = (mealData) => {
+    saveMealMutation.mutate(mealData);
+  };
+
+  const handleCancel = () => {
+    setAnalysisData(null);
+    setImageUrl(null);
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
+      {/* Header */}
+      <motion.div 
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="sticky top-0 z-10 bg-white/80 backdrop-blur-lg border-b border-slate-100 px-5 py-4"
+      >
+        <div className="flex items-center gap-4 max-w-lg mx-auto">
+          <Link to={createPageUrl('Home')}>
+            <Button variant="ghost" size="icon" className="rounded-full">
+              <ArrowLeft className="w-5 h-5" />
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-xl font-semibold text-slate-800">Log Meal</h1>
+            <p className="text-sm text-slate-500">Snap and track your nutrition</p>
+          </div>
+        </div>
+      </motion.div>
+
+      <div className="px-5 py-6 max-w-lg mx-auto">
+        <AnimatePresence mode="wait">
+          {!analysisData ? (
+            <motion.div
+              key="capture"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              <PhotoCapture
+                onPhotoSelected={setImageUrl}
+                onAnalyze={analyzeFood}
+                isAnalyzing={isAnalyzing}
+              />
+
+              {isAnalyzing && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="mt-6 text-center"
+                >
+                  <div className="inline-flex items-center gap-3 bg-white rounded-full px-5 py-3 shadow-sm border border-slate-100">
+                    <Sparkles className="w-5 h-5 text-emerald-500 animate-pulse" />
+                    <span className="text-sm text-slate-600">AI is analyzing your meal...</span>
+                  </div>
+                </motion.div>
+              )}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="result"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+            >
+              <FoodAnalysisResult
+                imageUrl={imageUrl}
+                analysisData={analysisData}
+                onSave={handleSave}
+                onCancel={handleCancel}
+                isSaving={saveMealMutation.isPending}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}

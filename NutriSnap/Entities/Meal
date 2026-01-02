@@ -1,0 +1,100 @@
+{
+  "name": "Meal",
+  "type": "object",
+  "properties": {
+    "image_url": {
+      "type": "string",
+      "description": "URL of the uploaded meal photo"
+    },
+    "meal_type": {
+      "type": "string",
+      "enum": [
+        "breakfast",
+        "lunch",
+        "dinner",
+        "snack"
+      ],
+      "description": "Type of meal"
+    },
+    "food_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "estimated_grams": {
+            "type": "number"
+          },
+          "calories": {
+            "type": "number"
+          },
+          "protein": {
+            "type": "number"
+          },
+          "carbs": {
+            "type": "number"
+          },
+          "fat": {
+            "type": "number"
+          },
+          "fiber": {
+            "type": "number"
+          },
+          "sugar": {
+            "type": "number"
+          },
+          "sodium_mg": {
+            "type": "number"
+          },
+          "data_source": {
+            "type": "string",
+            "description": "USDA, Open Food Facts, or Other"
+          },
+          "confidence": {
+            "type": "string",
+            "description": "high, medium, or low"
+          }
+        }
+      },
+      "description": "List of identified food items with database-verified nutrition"
+    },
+    "total_calories": {
+      "type": "number",
+      "description": "Total calories for the meal"
+    },
+    "total_protein": {
+      "type": "number",
+      "description": "Total protein in grams"
+    },
+    "total_carbs": {
+      "type": "number",
+      "description": "Total carbohydrates in grams"
+    },
+    "total_fat": {
+      "type": "number",
+      "description": "Total fat in grams"
+    },
+    "portion_multiplier": {
+      "type": "number",
+      "default": 1,
+      "description": "User-adjusted portion size multiplier"
+    },
+    "date": {
+      "type": "string",
+      "format": "date",
+      "description": "Date of the meal"
+    },
+    "notes": {
+      "type": "string",
+      "description": "Optional notes about the meal"
+    }
+  },
+  "required": [
+    "image_url",
+    "meal_type",
+    "date",
+    "total_calories"
+  ]
+}

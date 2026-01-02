@@ -1,0 +1,92 @@
+import React from 'react';
+import { motion } from 'framer-motion';
+import MacroRing from './MacroRing';
+
+export default function DailyProgress({ 
+  calories = 0, 
+  calorieGoal = 2000,
+  protein = 0,
+  proteinGoal = 150,
+  carbs = 0,
+  carbsGoal = 250,
+  fat = 0,
+  fatGoal = 65
+}) {
+  const caloriePercentage = Math.min((calories / calorieGoal) * 100, 100);
+
+  return (
+    <motion.div 
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100"
+    >
+      <div className="flex items-center justify-between mb-6">
+        <h2 className="text-lg font-semibold text-slate-800">Today's Progress</h2>
+        <span className="text-xs px-3 py-1 bg-emerald-50 text-emerald-600 rounded-full font-medium">
+          {Math.round(caloriePercentage)}% complete
+        </span>
+      </div>
+
+      {/* Main Calorie Ring */}
+      <div className="flex justify-center mb-8">
+        <div className="relative w-44 h-44">
+          <svg width="176" height="176" className="transform -rotate-90">
+            <circle
+              cx="88"
+              cy="88"
+              r="76"
+              fill="none"
+              stroke="#F3F4F6"
+              strokeWidth="12"
+            />
+            <motion.circle
+              cx="88"
+              cy="88"
+              r="76"
+              fill="none"
+              stroke="url(#calorieGradient)"
+              strokeWidth="12"
+              strokeLinecap="round"
+              strokeDasharray={76 * 2 * Math.PI}
+              initial={{ strokeDashoffset: 76 * 2 * Math.PI }}
+              animate={{ strokeDashoffset: 76 * 2 * Math.PI - (caloriePercentage / 100) * 76 * 2 * Math.PI }}
+              transition={{ duration: 1.2, ease: "easeOut" }}
+            />
+            <defs>
+              <linearGradient id="calorieGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#10B981" />
+                <stop offset="100%" stopColor="#34D399" />
+              </linearGradient>
+            </defs>
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <span className="text-3xl font-bold text-slate-800">{Math.round(calories)}</span>
+            <span className="text-sm text-slate-500">of {calorieGoal} kcal</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Macro Rings */}
+      <div className="flex justify-around">
+        <MacroRing 
+          value={protein} 
+          max={proteinGoal} 
+          label="Protein" 
+          color="#F97316" 
+        />
+        <MacroRing 
+          value={carbs} 
+          max={carbsGoal} 
+          label="Carbs" 
+          color="#8B5CF6" 
+        />
+        <MacroRing 
+          value={fat} 
+          max={fatGoal} 
+          label="Fat" 
+          color="#EC4899" 
+        />
+      </div>
+    </motion.div>
+  );
+}

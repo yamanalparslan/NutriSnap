@@ -1,0 +1,103 @@
+import React from 'react';
+import { motion } from 'framer-motion';
+import { AreaChart, Area, XAxis, YAxis, ResponsiveContainer, Tooltip } from 'recharts';
+import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
+
+export default function WeeklyChart({ data = [], calorieGoal = 2000 }) {
+  // Calculate trend
+  const recentDays = data.slice(-7);
+  const avgCalories = recentDays.length > 0 
+    ? recentDays.reduce((sum, d) => sum + d.calories, 0) / recentDays.length 
+    : 0;
+  
+  const previousDays = data.slice(-14, -7);
+  const prevAvg = previousDays.length > 0
+    ? previousDays.reduce((sum, d) => sum + d.calories, 0) / previousDays.length
+    : avgCalories;
+
+  const trendPercentage = prevAvg > 0 
+    ? Math.round(((avgCalories - prevAvg) / prevAvg) * 100) 
+    : 0;
+
+  const TrendIcon = trendPercentage > 5 ? TrendingUp : trendPercentage < -5 ? TrendingDown : Minus;
+  const trendColor = trendPercentage > 5 ? 'text-rose-500' : trendPercentage < -5 ? 'text-emerald-500' : 'text-slate-400';
+
+  const CustomTooltip = ({ active, payload, label }) => {
+    if (active && payload && payload.length) {
+      return (
+        <div className="bg-white px-3 py-2 rounded-lg shadow-lg border border-slate-100">
+          <p className="text-xs text-slate-500">{label}</p>
+          <p className="text-sm font-semibold text-slate-800">
+            {Math.round(payload[0].value)} kcal
+          </p>
+        </div>
+      );
+    }
+    return null;
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100"
+    >
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-800">Weekly Overview</h2>
+          <p className="text-sm text-slate-500">Calorie intake trend</p>
+        </div>
+        <div className={`flex items-center gap-1 ${trendColor}`}>
+          <TrendIcon className="w-4 h-4" />
+          <span className="text-sm font-medium">
+            {trendPercentage > 0 ? '+' : ''}{trendPercentage}%
+          </span>
+        </div>
+      </div>
+
+      <div className="h-48">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={recentDays} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+            <defs>
+              <linearGradient id="colorCalories" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor="#10B981" stopOpacity={0.3}/>
+                <stop offset="95%" stopColor="#10B981" stopOpacity={0}/>
+              </linearGradient>
+            </defs>
+            <XAxis 
+              dataKey="day" 
+              axisLine={false}
+              tickLine={false}
+              tick={{ fontSize: 11, fill: '#94A3B8' }}
+            />
+            <YAxis 
+              axisLine={false}
+              tickLine={false}
+              tick={{ fontSize: 11, fill: '#94A3B8' }}
+            />
+            <Tooltip content={<CustomTooltip />} />
+            <Area
+              type="monotone"
+              dataKey="calories"
+              stroke="#10B981"
+              strokeWidth={2}
+              fillOpacity={1}
+              fill="url(#colorCalories)"
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+
+      <div className="flex items-center justify-center gap-4 mt-4 text-sm">
+        <div className="flex items-center gap-2">
+          <div className="w-2 h-2 rounded-full bg-emerald-500" />
+          <span className="text-slate-600">Daily intake</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-2 h-2 rounded-full bg-slate-300" />
+          <span className="text-slate-600">Goal: {calorieGoal} kcal</span>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
